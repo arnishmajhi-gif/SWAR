@@ -108,6 +108,140 @@ jobs:
           }
           NODE
 
+      - name: Configure dark Android system bars
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+
+          const BACKGROUND = '#0B0D14';
+          const STYLE_ITEMS = {
+            'android:statusBarColor': BACKGROUND,
+            'android:navigationBarColor': BACKGROUND,
+            'android:windowLightStatusBar': 'false',
+            'android:windowLightNavigationBar': 'false',
+            'android:enforceNavigationBarContrast': 'false',
+            'android:windowOptOutEdgeToEdgeEnforcement': 'true',
+          };
+
+          const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+          // Insert or replace one `<item>` inside an existing style body while
+          // preserving the indentation before the closing `</style>`.
+          function upsertStyleItem(body, name, value) {
+            const item = `<item name="${name}">${value}</item>`;
+            const existing = new RegExp(
+              `<item\\s+name="${escapeRegExp(name)}"[^>]*>[\\s\\S]*?</item>`,
+            );
+            if (existing.test(body)) {
+              return body.replace(existing, item);
+            }
+            const trailing = body.match(/\r?\n[ \t]*$/)?.[0] ?? '\n    ';
+            const core = body.slice(0, body.length - trailing.length);
+            return `${core}\n        ${item}${trailing}`;
+          }
+
+          function patchStylesFile(filePath, ensureStyle = false) {
+            if (!fs.existsSync(filePath)) return false;
+            let xml = fs.readFileSync(filePath, 'utf8');
+            const styleRe =
+              /(<style\s+name="AppTheme\.NoActionBar"[^>]*>)([\s\S]*?)(<\/style>)/;
+
+            if (!styleRe.test(xml)) {
+              if (!ensureStyle) return false;
+              const items = Object.entries(STYLE_ITEMS)
+                .map(([name, value]) => `        <item name="${name}">${value}</item>`)
+                .join('\n');
+              const fallbackStyle =
+                `    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n` +
+                `${items}\n    </style>`;
+              xml = xml.replace(/<\/resources>\s*$/, `${fallbackStyle}\n</resources>\n`);
+            } else {
+              xml = xml.replace(styleRe, (match, open, body, close) => {
+                let nextBody = body;
+                for (const [name, value] of Object.entries(STYLE_ITEMS)) {
+                  nextBody = upsertStyleItem(nextBody, name, value);
+                }
+                return `${open}${nextBody}${close}`;
+              });
+            }
+
+            fs.writeFileSync(filePath, xml);
+            console.log(`${filePath}: AppTheme.NoActionBar uses ${BACKGROUND} bars with white icons`);
+            return true;
+          }
+
+          const resDir = 'android/app/src/main/res';
+          const stylesFiles = [
+            path.join(resDir, 'values', 'styles.xml'),
+            path.join(resDir, 'values-v29', 'styles.xml'),
+            path.join(resDir, 'values-v35', 'styles.xml'),
+          ];
+          let patchedStyles = 0;
+          for (const stylesFile of stylesFiles) {
+            if (patchStylesFile(stylesFile, stylesFile === stylesFiles[0])) {
+              patchedStyles += 1;
+            }
+          }
+          if (patchedStyles === 0) {
+            throw new Error('No Android styles.xml found to apply dark system bars');
+          }
+
+          // MainActivity: force #0B0D14 status/navigation bars and white icons
+          // at runtime too, so MIUI/Xiaomi and Android 15 edge-to-edge devices
+          // render solid obsidian bars instead of light grey/white defaults.
+          let mainActivityPath = null;
+          const javaDir = 'android/app/src/main/java';
+          (function findMainActivity(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                if (findMainActivity(full)) return true;
+              } else if (entry.name === 'MainActivity.java') {
+                mainActivityPath = full;
+                return true;
+              }
+            }
+            return false;
+          })(javaDir);
+
+          if (!mainActivityPath) {
+            throw new Error('MainActivity.java not found in android/app/src/main/java');
+          }
+
+          const existingMainActivity = fs.readFileSync(mainActivityPath, 'utf8');
+          const packageName =
+            existingMainActivity.match(/^\s*package\s+([\w.]+)\s*;/m)?.[1] || 'com.swar.music';
+
+          const mainActivity = `package ${packageName};
+
+import android.graphics.Color;
+import android.os.Bundle;
+import androidx.core.view.WindowCompat;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // SWAR: solid ${BACKGROUND} status + navigation bars with crisp white
+        // icons on every Android version and OEM skin (including MIUI/Xiaomi).
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        getWindow().setStatusBarColor(Color.parseColor("${BACKGROUND}"));
+        getWindow().setNavigationBarColor(Color.parseColor("${BACKGROUND}"));
+
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightStatusBars(false);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(false);
+    }
+}
+`;
+          fs.writeFileSync(mainActivityPath, mainActivity);
+          console.log(`${mainActivityPath}: ${BACKGROUND} system bars + white icons wired`);
+          NODE
+
       - name: Generate SWAR launcher icons
         run: |
           npm install --no-save sharp

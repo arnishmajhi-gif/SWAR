@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "260680404933",
+    "project_id": "midnight-music-35760",
+    "storage_bucket": "midnight-music-35760.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:260680404933:android:3b721e2e5c44085c9245ac",
+        "android_client_info": {
+          "package_name": "com.swar.music"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "260680404933-tbdgh22ck93fc2f9vorkdvdiljnmt8gb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.swar.music",
+            "certificate_hash": "dff563aaf7c11ba1bc293238574443adfc751a96"
+          }
+        },
+        {
+          "client_id": "260680404933-2reepesjifas13jpjsso6rfb95oe5gt8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAMclNlQhc0tRBFpZyQg9PgDRKDcEfYHe4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "260680404933-2reepesjifas13jpjsso6rfb95oe5gt8.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
