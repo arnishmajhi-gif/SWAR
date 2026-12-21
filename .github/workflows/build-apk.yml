@@ -49,6 +49,77 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
+      - name: Generate SWAR launcher icons
+        run: |
+          npm install --no-save sharp
+          node - <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const sharp = require('sharp');
+
+          const SOURCE = 'public/swar-app.png';
+          const RES = 'android/app/src/main/res';
+          const BACKGROUND = '#0B0D14';
+          const DENSITIES = {
+            mdpi: 48,
+            hdpi: 72,
+            xhdpi: 96,
+            xxhdpi: 144,
+            xxxhdpi: 192,
+          };
+
+          (async () => {
+            const source = sharp(SOURCE).ensureAlpha();
+
+            for (const [density, size] of Object.entries(DENSITIES)) {
+              const dir = path.join(RES, `mipmap-${density}`);
+              fs.mkdirSync(dir, { recursive: true });
+
+              const icon = await source
+                .clone()
+                .resize(size, size, { fit: 'cover', kernel: 'lanczos3' })
+                .png()
+                .toBuffer();
+
+              fs.writeFileSync(path.join(dir, 'ic_launcher.png'), icon);
+              fs.writeFileSync(path.join(dir, 'ic_launcher_round.png'), icon);
+
+              // Adaptive foreground: 108dp layer, artwork inside the 72dp
+              // safe circle (~66%) so the mask never clips the badge rim.
+              const layer = Math.round(size * 2.25);
+              const glyph = Math.round(layer * 0.66);
+              const inset = Math.floor((layer - glyph) / 2);
+              const foreground = await source
+                .clone()
+                .resize(glyph, glyph, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                .extend({
+                  top: inset,
+                  bottom: layer - glyph - inset,
+                  left: inset,
+                  right: layer - glyph - inset,
+                  background: { r: 0, g: 0, b: 0, alpha: 0 },
+                })
+                .png()
+                .toBuffer();
+
+              fs.writeFileSync(path.join(dir, 'ic_launcher_foreground.png'), foreground);
+              console.log(`mipmap-${density}: ${size}px icon, ${layer}px foreground`);
+            }
+
+            // Adaptive icon background color (replaces the template white).
+            const valuesDir = path.join(RES, 'values');
+            fs.mkdirSync(valuesDir, { recursive: true });
+            fs.writeFileSync(
+              path.join(valuesDir, 'ic_launcher_background.xml'),
+              `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">${BACKGROUND}</color>\n</resources>\n`,
+            );
+            console.log(`ic_launcher_background set to ${BACKGROUND}`);
+          })().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
+
       - name: Inject Android permissions and cleartext traffic
         run: |
           node - <<'NODE'
