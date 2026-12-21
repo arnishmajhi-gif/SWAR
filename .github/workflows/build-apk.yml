@@ -215,29 +215,29 @@ jobs:
 
           const mainActivity = `package ${packageName};
 
-import android.graphics.Color;
-import android.os.Bundle;
-import androidx.core.view.WindowCompat;
-import com.getcapacitor.BridgeActivity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import androidx.core.view.WindowCompat;
+          import com.getcapacitor.BridgeActivity;
 
-public class MainActivity extends BridgeActivity {
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
 
-        // SWAR: solid ${BACKGROUND} status + navigation bars with crisp white
-        // icons on every Android version and OEM skin (including MIUI/Xiaomi).
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        getWindow().setStatusBarColor(Color.parseColor("${BACKGROUND}"));
-        getWindow().setNavigationBarColor(Color.parseColor("${BACKGROUND}"));
+                  // SWAR: solid ${BACKGROUND} status + navigation bars with crisp white
+                  // icons on every Android version and OEM skin (including MIUI/Xiaomi).
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+                  getWindow().setStatusBarColor(Color.parseColor("${BACKGROUND}"));
+                  getWindow().setNavigationBarColor(Color.parseColor("${BACKGROUND}"));
 
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .setAppearanceLightStatusBars(false);
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .setAppearanceLightNavigationBars(false);
-    }
-}
-`;
+                  WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                          .setAppearanceLightStatusBars(false);
+                  WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                          .setAppearanceLightNavigationBars(false);
+              }
+          }
+          `;
           fs.writeFileSync(mainActivityPath, mainActivity);
           console.log(`${mainActivityPath}: ${BACKGROUND} system bars + white icons wired`);
           NODE
