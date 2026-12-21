@@ -1,5 +1,7 @@
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth } from 'firebase/auth';
+import { GoogleAuthProvider, getAuth, signOut } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 /**
@@ -53,3 +55,19 @@ export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
 // Always let the listener pick which Google account to use.
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+/**
+ * Signs out of Firebase JS Auth. On native Android it also clears the Google
+ * Credential Manager state (`@capacitor-firebase/authentication`), so the next
+ * 1-tap Google sign-in starts from a clean account picker.
+ */
+export async function signOutFirebase(): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await FirebaseAuthentication.signOut();
+    } catch {
+      /* native credential cleanup is best-effort — never block JS sign-out */
+    }
+  }
+  await signOut(auth);
+}

@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import {
   createContext,
   useCallback,
@@ -65,13 +67,14 @@ import {
   type StoryTrack,
 } from './services/listeningStats';
 import {
+  GoogleAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
-  signOut,
 } from 'firebase/auth';
-import { auth, googleProvider } from './services/firebase';
+import { auth, googleProvider, signOutFirebase } from './services/firebase';
 import {
   BetaFullError,
   HISTORY_LIMIT,
@@ -2742,22 +2745,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAuthModal((current) => (current === 'beta-full' ? current : 'signin'));
     };
 
+    const isNative = Capacitor.isNativePlatform();
+
     try {
-      await signInWithPopup(auth, googleProvider);
+      if (isNative) {
+        // Android APK: native 1-tap Google Sign-In via the Credential Manager
+        // bottom sheet (no Chrome redirect). `skipNativeAuth` makes the plugin
+        // return the Google ID token, which we exchange for a Firebase JS Auth
+        // session so onAuthStateChanged, Firestore cloud sync and the 700-user
+        // cap keep working exactly like the web flow.
+        const result = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = result.credential?.idToken;
+        if (!idToken) {
+          throw new Error('Google sign-in did not return an ID token');
+        }
+        const credential = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, credential);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
       // Registration + cloud library load continue in the auth listener.
     } catch (error: unknown) {
       // Some browsers close the popup after Google already handed credentials
       // back. `auth.currentUser` is then set and the listener finishes the flow.
       if (auth.currentUser) return;
 
-      if (isSignInCancelledError(error)) {
-        // The user dismissed the popup: stop the spinner, show no error.
+      // Native plugin rejections carry no Firebase code; the Credential Manager
+      // reports a dismissed bottom sheet as a cancellation exception.
+      const nativeError =
+        error && typeof error === 'object'
+          ? `${String((error as { name?: unknown }).name ?? '')} ${String(
+              (error as { message?: unknown }).message ?? '',
+            )}`
+          : String(error ?? '');
+      const cancelled =
+        isSignInCancelledError(error) ||
+        (isNative && /cancel/i.test(nativeError));
+
+      if (cancelled) {
+        // The user dismissed the popup/sheet: stop the spinner, show no error.
         authBusyRef.current = false;
         setAuthBusy(false);
         return;
       }
 
-      if (shouldFallbackToRedirect(error)) {
+      if (!isNative && shouldFallbackToRedirect(error)) {
         // Popup messaging was blocked / unsupported: finish in this same tab.
         setAuthError(null);
         try {
@@ -2788,7 +2820,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     try {
-      await signOut(auth);
+      await signOutFirebase();
       notify('Signed out');
     } catch {
       notify('Could not sign out right now');
@@ -2893,7 +2925,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pendingPlayRef.current = null;
     pendingImportRef.current = null;
     try {
-      await signOut(auth);
+      await signOutFirebase();
       notify('Cloud library data deleted · signed out');
     } catch {
       notify('Cloud library data deleted — sign out finished on next reload');
@@ -3190,7 +3222,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (error instanceof BetaFullError) {
             // signOut already ran inside registerOrVerifyUser; make sure no
             // half-signed-in session survives even if that call failed.
-            void signOut(auth).catch(() => undefined);
+            void signOutFirebase().catch(() => undefined);
             setAuthError(null);
             setAuthModal('beta-full');
           } else {
@@ -3198,7 +3230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             // provider, Firestore rules, ...) instead of a generic message.
             setAuthError(formatFirebaseError(error));
             setAuthModal('signin');
-            void signOut(auth).catch(() => undefined);
+            void signOutFirebase().catch(() => undefined);
           }
         });
     });

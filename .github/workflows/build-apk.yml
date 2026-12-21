@@ -49,6 +49,65 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
+      - name: Configure Firebase Auth and release signing
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+
+          // 1) @capacitor-firebase/authentication: include the Google
+          //    Credential Manager / Google ID dependencies.
+          const variablesPath = 'android/variables.gradle';
+          let variables = fs.readFileSync(variablesPath, 'utf8');
+          if (!/\brgcfaIncludeGoogle\b/.test(variables)) {
+            variables = variables.replace(
+              /\bext\s*\{\r?\n/,
+              (match) => `${match}    rgcfaIncludeGoogle = true\n`,
+            );
+            fs.writeFileSync(variablesPath, variables);
+            console.log('android/variables.gradle: rgcfaIncludeGoogle = true');
+          }
+
+          // 2) Native Google Sign-In: google-services.json (when present at the
+          //    repo root) must live in android/app/ so the google-services
+          //    plugin generates `default_web_client_id` (the Web client ID the
+          //    plugin sends to the Android Credential Manager).
+          const gradlePath = 'android/app/build.gradle';
+          let gradle = fs.readFileSync(gradlePath, 'utf8');
+          if (fs.existsSync('google-services.json')) {
+            fs.copyFileSync('google-services.json', 'android/app/google-services.json');
+            if (!/apply\s+plugin:\s*['"]com\.google\.gms\.google-services['"]/.test(gradle)) {
+              gradle += "\n// Native Google Sign-In (injected)\napply plugin: 'com.google.gms.google-services'\n";
+              fs.writeFileSync(gradlePath, gradle);
+            }
+            console.log('google-services.json copied to android/app/; google-services plugin enabled');
+          } else {
+            console.warn(
+              'WARNING: google-services.json not found at repo root — native Google Sign-In needs it to resolve the Web client ID.',
+            );
+          }
+
+          // 3) Permanent release/debug signing keystore: every CI build shares
+          //    the same SHA-1 fingerprint so sideloaded APKs update in place.
+          if (!/signingConfigs\s*\{/.test(gradle)) {
+            gradle = gradle.replace(
+              /(namespace\s+["'][^"']+["']\r?\n)/,
+              `$1    signingConfigs {\n        swar {\n            storeFile file('../../android-keystore/swar-release.keystore')\n            storePassword 'swar2026'\n            keyAlias 'swar'\n            keyPassword 'swar2026'\n        }\n    }\n`,
+            );
+            gradle = gradle.replace(
+              /buildTypes\s*\{\r?\n/,
+              (match) => `${match}        debug {\n            signingConfig signingConfigs.swar\n        }\n`,
+            );
+            gradle = gradle.replace(
+              /(release\s*\{\r?\n)/,
+              `$1            signingConfig signingConfigs.swar\n`,
+            );
+            fs.writeFileSync(gradlePath, gradle);
+            console.log(
+              'android/app/build.gradle: debug + release signed with android-keystore/swar-release.keystore',
+            );
+          }
+          NODE
+
       - name: Generate SWAR launcher icons
         run: |
           npm install --no-save sharp

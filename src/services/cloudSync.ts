@@ -6,7 +6,7 @@
  * - `users/{uid}/library/data` stores likedTracks, customPlaylists and the last
  *   100 listening-history entries, written through a debounced writer.
  */
-import { signOut, type User } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import {
   deleteDoc,
   doc,
@@ -27,7 +27,7 @@ import type {
   StreamingQuality,
   UserProfileInfo,
 } from '../types';
-import { auth, db } from './firebase';
+import { db, signOutFirebase } from './firebase';
 import {
   createEmptyListeningStats,
   mergeListeningStats,
@@ -251,7 +251,7 @@ async function registerUserOnce(user: AuthProfile): Promise<void> {
     if (error instanceof BetaFullError) {
       // The transaction has been aborted; sign the brand-new user right back out.
       try {
-        await signOut(auth);
+        await signOutFirebase();
       } catch {
         /* the Firebase auth state listener still falls back to signed-out */
       }
