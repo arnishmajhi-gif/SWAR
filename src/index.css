@@ -1,0 +1,431 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/*
+  Refined Midnight Villain — theme tokens
+  Layout rhythm and type scale are carried over from the clean-room capture
+  (64px top bar, 8px pane gutter, 8px card radius, 178/20 card rhythm,
+  24px section headings, 14px body, 12px legal) and re-skinned with the
+  custom midnight blue / violet palette.
+*/
+@theme {
+  --color-bg: #0b0d14;
+  --color-card: #121521;
+  --color-hover: #1a1e2e;
+  --color-line: #252a40;
+  --color-accent: #3b82f6;
+  --color-accent-soft: #60a5fa;
+  --color-accent-strong: #2563eb;
+  --color-highlight: #7c3aed;
+  --color-highlight-soft: #a78bfa;
+  --color-ink: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-faint: #64748b;
+  --color-night: #07101f;
+
+  --font-sans: "Plus Jakarta Sans Variable", "SpotifyMixUI", "Helvetica Neue",
+    Helvetica, Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", Meiryo,
+    "Microsoft YaHei", sans-serif;
+
+  --shadow-elevated: 0 8px 24px 0 rgba(0, 0, 0, 0.5);
+  --shadow-card: 0 2px 10px 0 rgba(3, 6, 18, 0.35);
+  --shadow-glow: 0 10px 32px -8px rgba(59, 130, 246, 0.45);
+  --shadow-violet: 0 10px 32px -10px rgba(124, 58, 237, 0.5);
+
+  --breakpoint-xs: 400px;
+
+  --animate-fade-up: fade-up 0.28s ease-out both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
+  --animate-slide-left: slide-left 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-up: slide-up 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop: pop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-panel-rise: panel-rise 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes panel-rise {
+  from {
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0.5;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Playlist row actions stay tucked away until hover/focus on pointer devices
+   and remain always visible on touch screens. */
+@media (hover: hover) and (pointer: fine) {
+  .playlist-row-actions {
+    opacity: 0;
+  }
+
+  .group:hover .playlist-row-actions,
+  .group:focus-within .playlist-row-actions,
+  .playlist-row-actions:focus-visible,
+  .playlist-row-actions[data-open="true"] {
+    opacity: 1;
+  }
+}
+
+@keyframes eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes story-bar-breathe {
+  0%,
+  100% {
+    transform: scaleY(0.38);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(0.85);
+    opacity: 1;
+  }
+}
+
+@keyframes story-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.6deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(0.6deg);
+  }
+}
+
+@keyframes story-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes story-aura-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes story-aura-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.055);
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes heart-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    color-scheme: dark;
+    background-color: var(--color-bg);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  ::selection {
+    background: rgba(59, 130, 246, 0.38);
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: #2c3350 transparent;
+  }
+
+  .scroll-area::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scroll-area::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-color: #2a3048;
+    background-clip: padding-box;
+  }
+
+  .scroll-area::-webkit-scrollbar-thumb:hover {
+    background-color: #3b4466;
+    background-clip: padding-box;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Interactive seek / volume range: thin track, thumb appears on hover or focus */
+  .range {
+    --fill: 0%;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+  }
+
+  .range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: linear-gradient(
+      90deg,
+      #3b82f6 0%,
+      #7c3aed var(--fill),
+      #252a40 var(--fill),
+      #252a40 100%
+    );
+  }
+
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    border: 0;
+    border-radius: 9999px;
+    background: #f1f5f9;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: scale(0.75);
+    transition:
+      opacity 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .range:hover::-webkit-slider-thumb,
+  .range:focus-visible::-webkit-slider-thumb,
+  .range:active::-webkit-slider-thumb {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .range::-moz-range-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: #252a40;
+  }
+
+  .range::-moz-range-progress {
+    height: 4px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #3b82f6 0%, #7c3aed 100%);
+  }
+
+  .range::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 9999px;
+    background: #f1f5f9;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .range:hover::-moz-range-thumb,
+  .range:focus-visible::-moz-range-thumb,
+  .range:active::-moz-range-thumb {
+    opacity: 1;
+  }
+
+  .eq-bar {
+    transform-origin: bottom;
+    animation: eq-bounce 0.9s ease-in-out infinite;
+  }
+
+  /* Sound Story: idle equalizer bars breathe softly instead of dancing */
+  .story-bar-breathe {
+    transform-origin: bottom;
+    animation: story-bar-breathe 3.2s ease-in-out infinite;
+  }
+
+  /* Sound Story: floating #1 artwork with an ambient halo */
+  .story-float {
+    animation: story-float 5.6s ease-in-out infinite;
+  }
+
+  .story-glow {
+    animation: story-glow 4.8s ease-in-out infinite;
+  }
+
+  /* Sound Story: layered persona aura */
+  .story-aura-spin {
+    animation: story-aura-spin 18s linear infinite;
+  }
+
+  .story-aura-spin-reverse {
+    animation: story-aura-spin 26s linear infinite reverse;
+  }
+
+  .story-aura-breathe {
+    animation: story-aura-breathe 5.4s ease-in-out infinite;
+  }
+
+  .heart-pop {
+    animation: heart-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .text-gradient {
+    background: linear-gradient(100deg, #f8fafc 10%, #bfdbfe 45%, #c4b5fd 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .accent-gradient {
+    background-image: linear-gradient(135deg, #3b82f6 0%, #4f6ef7 48%, #7c3aed 100%);
+  }
+
+  .focus-ring-inset {
+    outline: 2px solid #93c5fd;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .eq-bar {
+    animation: none !important;
+    transform: scaleY(0.55);
+  }
+}
