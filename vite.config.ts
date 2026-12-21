@@ -13,6 +13,9 @@ const oauthHeaders = {
 // base './' keeps the built site portable when served from any sub-path.
 export default defineConfig({
   base: './',
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(process.env.VITE_APP_BUILD_ID || 'dev'),
+  },
   plugins: [react(), tailwindcss()],
   server: {
     headers: oauthHeaders,

@@ -119,6 +119,20 @@
   }
 }
 
+/* Song rows: the number → play swap is hover-only on real pointers. Touch
+   screens keep the row number and play the track on the very first tap. */
+@media (hover: hover) and (pointer: fine) {
+  .track-row:hover .track-row-number,
+  .track-row:focus-within .track-row-number {
+    display: none;
+  }
+
+  .track-row:hover .track-row-play,
+  .track-row:focus-within .track-row-play {
+    display: grid;
+  }
+}
+
 @keyframes eq-bounce {
   0%,
   100% {

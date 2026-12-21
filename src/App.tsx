@@ -9,6 +9,7 @@ import { LyricsPanel } from './components/LyricsPanel';
 import { PlaybackSuitePanel } from './components/PlaybackSuitePanel';
 import { MobilePlayerSheet } from './components/MobilePlayerSheet';
 import { AddTracksModal, AuthModal, CreatePlaylistModal } from './components/Modals';
+import { AppUpdatePrompt } from './components/AppUpdatePrompt';
 import { ImportPlaylistModal } from './components/ImportPlaylistModal';
 import { SoundStoryModal } from './components/SoundStoryModal';
 import { ProfileView } from './components/ProfileView';
@@ -223,6 +224,7 @@ export function App() {
   return (
     <AppProvider>
       <PlayerShell />
+      <AppUpdatePrompt />
     </AppProvider>
   );
 }

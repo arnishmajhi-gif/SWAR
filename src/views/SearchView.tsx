@@ -317,11 +317,19 @@ function CompactSongs({ tracks, label }: { tracks: Track[]; label: string }) {
         <div
           key={track.id}
           role="listitem"
-          className="group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-150 hover:bg-white/[0.055]"
+          onClick={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest('button, a, input, [role="button"]')) return;
+            playTrackInList(ids, track.id, label);
+          }}
+          className="group flex cursor-pointer touch-manipulation items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-150 hover:bg-white/[0.055]"
         >
           <button
             type="button"
-            onClick={() => playTrackInList(ids, track.id, label)}
+            onClick={(event) => {
+              event.stopPropagation();
+              playTrackInList(ids, track.id, label);
+            }}
             aria-label={`Play ${track.title} by ${track.artist}`}
             title={`Play ${track.title}`}
             className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-bg shadow-card"
@@ -338,14 +346,20 @@ function CompactSongs({ tracks, label }: { tracks: Track[]; label: string }) {
           <div className="min-w-0 flex-1">
             <button
               type="button"
-              onClick={() => playTrackInList(ids, track.id, label)}
+              onClick={(event) => {
+                event.stopPropagation();
+                playTrackInList(ids, track.id, label);
+              }}
               className="block max-w-full truncate text-left text-sm font-semibold leading-snug text-ink transition-colors hover:underline"
             >
               {track.title}
             </button>
             <button
               type="button"
-              onClick={() => navigate({ type: 'artist', id: track.artistId })}
+              onClick={(event) => {
+                event.stopPropagation();
+                navigate({ type: 'artist', id: track.artistId });
+              }}
               className="mt-0.5 block max-w-full truncate text-left text-xs text-muted transition-colors hover:text-ink hover:underline"
             >
               {track.artist}

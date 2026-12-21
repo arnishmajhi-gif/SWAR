@@ -89,11 +89,14 @@ export function TrackList({
             <div
               key={`${track.id}-${index}`}
               role="row"
-              onDoubleClick={(event) => {
+              onClick={(event) => {
                 const target = event.target as HTMLElement;
-                if (!target.closest('button')) handlePlay(track.id);
+                // Inner links/buttons (title, artist, album, heart, download,
+                // remove) own their tap; everything else on the row plays.
+                if (target.closest('button, a, input, [role="button"]')) return;
+                handlePlay(track.id);
               }}
-              className={`group grid items-center gap-2 rounded-md px-2 py-1.5 transition-colors duration-150 sm:gap-3 lg:px-3 ${gridClass} ${
+              className={`track-row grid touch-manipulation items-center gap-2 rounded-md px-2 py-1.5 transition-colors duration-150 sm:gap-3 lg:px-3 ${gridClass} ${
                 isCurrent ? 'bg-white/[0.045]' : 'hover:bg-white/[0.055]'
               }`}
             >
@@ -104,15 +107,18 @@ export function TrackList({
               >
                 {isCurrent && isPlaying ? (
                   <>
-                    <span className="group-hover:hidden group-focus-within:hidden">
+                    <span className="track-row-number">
                       <EqBars playing className="text-accent-soft" />
                     </span>
                     <button
                       type="button"
-                      onClick={() => handlePlay(track.id)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handlePlay(track.id);
+                      }}
                       aria-label={`Pause ${track.title}`}
                       title="Pause"
-                      className="hidden h-8 w-8 place-items-center rounded-full text-ink transition-colors hover:text-accent-soft group-hover:grid group-focus-within:grid"
+                      className="track-row-play hidden h-8 w-8 place-items-center rounded-full text-ink transition-colors hover:text-accent-soft"
                     >
                       <PauseIcon className="h-4 w-4" />
                     </button>
@@ -120,7 +126,7 @@ export function TrackList({
                 ) : (
                   <>
                     <span
-                      className={`group-hover:hidden group-focus-within:hidden ${
+                      className={`track-row-number ${
                         isCurrent ? 'font-bold text-accent-soft' : ''
                       }`}
                     >
@@ -128,12 +134,15 @@ export function TrackList({
                     </span>
                     <button
                       type="button"
-                      onClick={() => handlePlay(track.id)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handlePlay(track.id);
+                      }}
                       aria-label={
                         isCurrent ? `Resume ${track.title}` : `Play ${track.title} by ${track.artist}`
                       }
                       title={isCurrent ? 'Resume' : 'Play'}
-                      className="hidden h-8 w-8 place-items-center rounded-full text-ink transition-colors hover:text-accent-soft group-hover:grid group-focus-within:grid"
+                      className="track-row-play hidden h-8 w-8 place-items-center rounded-full text-ink transition-colors hover:text-accent-soft"
                     >
                       <PlayIcon className="h-4 w-4 translate-x-[1px]" />
                     </button>
@@ -150,7 +159,10 @@ export function TrackList({
                   <span className="flex min-w-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => navigate({ type: 'album', id: track.albumId })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate({ type: 'album', id: track.albumId });
+                      }}
                       title={`${track.title} — ${track.album}`}
                       className={`block min-w-0 max-w-full truncate text-left text-sm font-semibold leading-snug transition-colors hover:underline ${
                         isCurrent ? 'text-accent-soft' : 'text-ink'
@@ -163,7 +175,10 @@ export function TrackList({
                   <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted lg:hidden">
                     <button
                       type="button"
-                      onClick={() => navigate({ type: 'artist', id: track.artistId })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate({ type: 'artist', id: track.artistId });
+                      }}
                       className="truncate text-left transition-colors hover:text-ink hover:underline"
                     >
                       {track.artist}
@@ -173,7 +188,10 @@ export function TrackList({
                     </span>
                     <button
                       type="button"
-                      onClick={() => navigate({ type: 'album', id: track.albumId })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate({ type: 'album', id: track.albumId });
+                      }}
                       className="truncate text-left transition-colors hover:text-ink hover:underline"
                     >
                       {track.album}
@@ -186,7 +204,10 @@ export function TrackList({
               <div role="cell" className="hidden min-w-0 lg:block">
                 <button
                   type="button"
-                  onClick={() => navigate({ type: 'artist', id: track.artistId })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    navigate({ type: 'artist', id: track.artistId });
+                  }}
                   className="block max-w-full truncate text-left text-[13px] text-muted transition-colors hover:text-ink hover:underline"
                 >
                   {track.artist}
@@ -197,7 +218,10 @@ export function TrackList({
               <div role="cell" className="hidden min-w-0 lg:block">
                 <button
                   type="button"
-                  onClick={() => navigate({ type: 'album', id: track.albumId })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    navigate({ type: 'album', id: track.albumId });
+                  }}
                   className="block max-w-full truncate text-left text-[13px] text-muted transition-colors hover:text-ink hover:underline"
                 >
                   {track.album}
@@ -219,7 +243,10 @@ export function TrackList({
                 <div role="cell" className="flex justify-center">
                   <button
                     type="button"
-                    onClick={() => onRemove(track.id)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onRemove(track.id);
+                    }}
                     aria-label={`Remove ${track.title} from this playlist`}
                     title="Remove from this playlist"
                     className="grid h-8 w-8 place-items-center rounded-full text-muted transition-colors hover:bg-white/10 hover:text-ink"
