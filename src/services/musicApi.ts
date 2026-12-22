@@ -147,7 +147,7 @@ async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T, index
 
 /* ----------------------------- cache layer ----------------------------- */
 
-const CACHE_PREFIX = 'mv-api-v3:';
+const CACHE_PREFIX = 'mv-api-v4:';
 const CACHE_LIMIT = 420_000;
 const memCache = new Map<string, { exp: number; val: unknown }>();
 const inflight = new Map<string, Promise<unknown>>();
@@ -850,11 +850,60 @@ interface CachedPlaylist {
   tracks: Track[];
 }
 
-/** JioSaavn detail caps: playlists/artists accept up to 50; albums up to 100. */
-const SAAVN_PLAYLIST_TRACK_LIMIT = 50;
+/**
+ * JioSaavn detail limits. A single request can return up to 100 tracks when
+ * `limit` is honored, but detail endpoints may cap each response at 10 tracks;
+ * in that case pages 1–6 (10 per page) supply up to 60 tracks.
+ */
+const SAAVN_PLAYLIST_TRACK_LIMIT = 100;
 const SAAVN_ALBUM_TRACK_LIMIT = 100;
-const SAAVN_ARTIST_TRACK_LIMIT = 50;
-const SAAVN_ARTIST_MAX_PAGES = 12;
+const SAAVN_ARTIST_TRACK_LIMIT = 60;
+const SAAVN_DETAIL_PAGE_LIMIT = 10;
+const SAAVN_DETAIL_MAX_PAGE = 6;
+const SAAVN_ARTIST_EXTRA_PAGE_MAX = 12;
+
+function saavnSongKey(raw: any): string {
+  const id = String(raw?.id ?? '').trim();
+  if (id) return `id:${id}`;
+  const url = String(raw?.url ?? raw?.perma_url ?? '').trim();
+  if (url) return `url:${url}`;
+  const title = cleanText(raw?.name ?? raw?.title ?? '');
+  const artist = cleanText(raw?.primaryArtists ?? raw?.primary_artists ?? raw?.artist ?? '');
+  return title ? `title:${title.toLowerCase()}|${artist.toLowerCase()}` : '';
+}
+
+/** Merges raw song pages in order, dropping duplicates and overflow past `limit`. */
+function mergeSaavnSongPages(sources: any[][], limit: number): any[] {
+  const merged: any[] = [];
+  const seen = new Set<string>();
+  for (const list of sources) {
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue;
+      const key = saavnSongKey(raw);
+      if (key) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      merged.push(raw);
+      if (merged.length >= limit) return merged;
+    }
+  }
+  return merged;
+}
+
+/** Fetches detail pages 1–6 in parallel so a 10-track page cap never truncates. */
+async function fetchSaavnSongPages(
+  base: string,
+  pathForPage: (page: number) => string,
+  maxPage = SAAVN_DETAIL_MAX_PAGE,
+): Promise<any[][]> {
+  const pages = await Promise.all(
+    Array.from({ length: maxPage }, (_, index) =>
+      saavnGetFrom(base, pathForPage(index + 1)).catch(() => null),
+    ),
+  );
+  return pages.map((payload) => saavnResults(payload));
+}
 
 function validPlaylistTracks(playlist: Playlist): Track[] {
   return (playlist.trackIds ?? [])
@@ -868,16 +917,42 @@ function validPlaylistTracks(playlist: Playlist): Track[] {
  */
 async function fetchSaavnPlaylist(id: string): Promise<CachedPlaylist> {
   let lastError: unknown = new Error('Playlist not found');
+  const encoded = encodeURIComponent(id);
   const paths = [
-    `/playlists?id=${encodeURIComponent(id)}&limit=${SAAVN_PLAYLIST_TRACK_LIMIT}`,
-    `/playlists?id=${encodeURIComponent(id)}`,
-    `/playlists/${encodeURIComponent(id)}`,
+    `/playlists?id=${encoded}&limit=${SAAVN_PLAYLIST_TRACK_LIMIT}`,
+    `/playlists?id=${encoded}`,
+    `/playlists/${encoded}`,
   ];
   for (const base of SAAVN_MIRRORS) {
     for (const path of paths) {
       try {
         const data = await saavnGetFrom(base, path);
-        const mapped = mapSaavnPlaylist(saavnObject(data));
+        const raw = saavnObject(data);
+        if (!raw) {
+          lastError = new Error('Playlist not found');
+          continue;
+        }
+        const initialSongs = Array.isArray(raw.songs) ? raw.songs : [];
+        const expected = Math.max(0, Math.round(num(raw.songCount ?? raw.song_count ?? 0)));
+        let rawSongs = initialSongs;
+        // Fetch pages 1–6 in parallel whenever the playlist can extend past a
+        // single 10-track page (including responses whose songCount was capped).
+        if (expected > 10 || initialSongs.length >= 10) {
+          const pageSongs = await fetchSaavnSongPages(
+            base,
+            (page) => `/playlists?id=${encoded}&page=${page}&limit=${SAAVN_DETAIL_PAGE_LIMIT}`,
+          );
+          rawSongs = mergeSaavnSongPages(
+            [initialSongs, ...pageSongs],
+            SAAVN_PLAYLIST_TRACK_LIMIT,
+          );
+        }
+        const mergedRaw = {
+          ...raw,
+          songs: rawSongs,
+          songCount: Math.max(expected, rawSongs.length),
+        };
+        const mapped = mapSaavnPlaylist(mergedRaw);
         if (!mapped) {
           lastError = new Error('Playlist not found');
           continue;
@@ -968,26 +1043,48 @@ async function loadSaavnPlaylist(id: string): Promise<Playlist> {
  */
 async function fetchSaavnAlbum(id: string): Promise<{ album: Album; tracks: Track[] }> {
   let lastError: unknown = new Error('Album not found');
+  const encoded = encodeURIComponent(id);
   const paths = [
-    `/albums?id=${encodeURIComponent(id)}&limit=${SAAVN_ALBUM_TRACK_LIMIT}`,
-    `/albums?id=${encodeURIComponent(id)}`,
-    `/albums/${encodeURIComponent(id)}`,
+    `/albums?id=${encoded}&limit=${SAAVN_ALBUM_TRACK_LIMIT}`,
+    `/albums?id=${encoded}`,
+    `/albums/${encoded}`,
   ];
   for (const base of SAAVN_MIRRORS) {
     for (const path of paths) {
       try {
         const data = await saavnGetFrom(base, path);
         const obj = saavnObject(data);
-        const mappedAlbum = mapSaavnAlbum(obj);
+        if (!obj) {
+          lastError = new Error('Album not found');
+          continue;
+        }
+        const initialSongs = Array.isArray(obj.songs) ? obj.songs : [];
+        const expected = Math.max(0, Math.round(num(obj.songCount ?? obj.song_count ?? 0)));
+        let rawSongs = initialSongs;
+        // Albums with more than one page are fetched in parallel across pages
+        // 1–6; mirrors that ignore `page` simply repeat the same list and are
+        // deduplicated back to the original order.
+        if (expected > 10 || initialSongs.length >= 10) {
+          const pageSongs = await fetchSaavnSongPages(
+            base,
+            (page) => `/albums?id=${encoded}&page=${page}&limit=${SAAVN_DETAIL_PAGE_LIMIT}`,
+          );
+          rawSongs = mergeSaavnSongPages([initialSongs, ...pageSongs], SAAVN_ALBUM_TRACK_LIMIT);
+        }
+        const mergedObj = {
+          ...obj,
+          songs: rawSongs,
+          songCount: Math.max(expected, rawSongs.length),
+        };
+        const mappedAlbum = mapSaavnAlbum(mergedObj);
         if (!mappedAlbum) {
           lastError = new Error('Album not found');
           continue;
         }
-        const rawSongs = Array.isArray(obj?.songs) ? obj.songs : [];
-        const songs = mapSaavnSongs(rawSongs, obj);
+        const songs = mapSaavnSongs(rawSongs, mergedObj);
         const album: Album = {
           ...mappedAlbum.album,
-          title: mappedAlbum.album.title || cleanText(obj?.name),
+          title: mappedAlbum.album.title || cleanText(mergedObj?.name),
           artist: mappedAlbum.album.artist || mappedAlbum.artist?.name || 'Various Artists',
           loaded: true,
         };
@@ -1112,44 +1209,50 @@ async function findSaavnArtist(name: string, limit = 3): Promise<Artist | undefi
 }
 
 /**
- * Tries every mirror until one returns at least one item for an artist list
- * endpoint. Artist songs are paginated by the API (10 per page), so gather
- * pages until the requested track limit is reached.
+ * Artist songs on JioSaavn ignore `limit` and return at most ~10 tracks per
+ * page. Pages 1–6 are fetched in parallel together with page 0 (which holds
+ * the top tracks on this mirror), merged in order and deduplicated. If those
+ * pages still do not reach the requested limit, pages 7–12 fill the remainder.
  */
-async function fetchSaavnArtistList(
-  id: string,
-  kind: 'songs' | 'albums',
-  limit = 0,
-): Promise<any[]> {
+async function fetchSaavnArtistSongs(id: string, limit: number): Promise<any[]> {
+  const encoded = encodeURIComponent(id);
+  const pathForPage = (page: number) =>
+    `/artists/${encoded}/songs?page=${page}&limit=${SAAVN_DETAIL_PAGE_LIMIT}`;
   for (const base of SAAVN_MIRRORS) {
     try {
-      if (kind === 'songs' && limit > 0) {
-        const collected: any[] = [];
-        const seen = new Set<string>();
-        for (let page = 0; page < SAAVN_ARTIST_MAX_PAGES && collected.length < limit; page += 1) {
-          const data = await saavnGetFrom(
-            base,
-            `/artists/${encodeURIComponent(id)}/songs?page=${page}`,
-          );
-          const pageItems = saavnResults(data);
-          let added = 0;
-          for (const raw of pageItems) {
-            const key = String(raw?.id ?? raw?.url ?? raw?.perma_url ?? '');
-            if (!key || seen.has(key)) continue;
-            seen.add(key);
-            collected.push(raw);
-            added += 1;
-            if (collected.length >= limit) break;
-          }
-          if (pageItems.length === 0 || added === 0) break;
-        }
-        if (collected.length > 0) return collected;
-        continue;
+      const firstWave = await Promise.all(
+        Array.from({ length: SAAVN_DETAIL_MAX_PAGE + 1 }, (_, page) =>
+          saavnGetFrom(base, pathForPage(page))
+            .then((payload) => ({ payload, songs: saavnResults(payload) }))
+            .catch(() => null),
+        ),
+      );
+      const ok = firstWave.filter(
+        (entry): entry is { payload: any; songs: any[] } => entry !== null,
+      );
+      if (ok.length === 0) continue;
+      const sources = ok.map((entry) => entry.songs);
+      let collected = mergeSaavnSongPages(sources, limit);
+      if (collected.length === 0) continue;
+      const total = Math.max(
+        0,
+        ...ok.map((entry) => Math.round(num(entry.payload?.total ?? entry.payload?.songCount ?? 0))),
+      );
+      if (collected.length < limit && (total === 0 || total > collected.length)) {
+        const extraPages = await Promise.all(
+          Array.from(
+            { length: SAAVN_ARTIST_EXTRA_PAGE_MAX - SAAVN_DETAIL_MAX_PAGE },
+            (_, index) => {
+              const page = SAAVN_DETAIL_MAX_PAGE + 1 + index;
+              return saavnGetFrom(base, pathForPage(page))
+                .then((payload) => saavnResults(payload))
+                .catch(() => [] as any[]);
+            },
+          ),
+        );
+        collected = mergeSaavnSongPages([...sources, ...extraPages], limit);
       }
-
-      const data = await saavnGetFrom(base, `/artists/${encodeURIComponent(id)}/${kind}`);
-      const list = saavnResults(data);
-      if (list.length > 0) return limit > 0 ? list.slice(0, limit) : list;
+      return collected;
     } catch {
       /* try the next mirror */
     }
@@ -1157,12 +1260,26 @@ async function fetchSaavnArtistList(
   return [];
 }
 
-const SAAVN_FALLBACK_SONG_LIMIT = 50;
+/** Tries every mirror until one returns at least one item for an artist list endpoint. */
+async function fetchSaavnArtistList(id: string, kind: 'songs' | 'albums'): Promise<any[]> {
+  for (const base of SAAVN_MIRRORS) {
+    try {
+      const data = await saavnGetFrom(base, `/artists/${encodeURIComponent(id)}/${kind}`);
+      const list = saavnResults(data);
+      if (list.length > 0) return list;
+    } catch {
+      /* try the next mirror */
+    }
+  }
+  return [];
+}
+
+const SAAVN_FALLBACK_SONG_LIMIT = 60;
 
 async function loadSaavnArtist(id: string): Promise<ArtistPageData> {
   const [infoData, songsList, albumsList] = await Promise.all([
     saavnGet(`/artists?id=${encodeURIComponent(id)}`).catch(() => null),
-    fetchSaavnArtistList(id, 'songs', SAAVN_ARTIST_TRACK_LIMIT),
+    fetchSaavnArtistSongs(id, SAAVN_ARTIST_TRACK_LIMIT),
     fetchSaavnArtistList(id, 'albums'),
   ]);
 
