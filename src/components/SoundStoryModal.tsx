@@ -191,6 +191,33 @@ function EmptySlide({
   );
 }
 
+/** Shown for listeners with zero real plays instead of seeded sample stats. */
+function EmptyStoryState() {
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center px-6 py-10 text-center sm:px-8">
+      <span
+        aria-hidden="true"
+        className="grid h-20 w-20 place-items-center rounded-3xl border border-[#252A40] bg-gradient-to-br from-[#3B82F6]/15 to-[#7C3AED]/15 text-3xl shadow-inner"
+      >
+        🎧
+      </span>
+      <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#60A5FA]">
+        Your Sound Story
+      </p>
+      <h3 className="mt-2 text-2xl font-extrabold tracking-tight text-[#F1F5F9]">
+        No listening history yet
+      </h3>
+      <p className="mt-2 max-w-[300px] text-sm leading-relaxed text-[#94A3B8]">
+        Play a few songs to unlock your Sound Story. Your minutes, top tracks, artists, and persona
+        will appear here once you start listening.
+      </p>
+      <p className="mt-4 max-w-[300px] rounded-2xl border border-[#252A40] bg-[#0B0D14]/60 px-4 py-3 text-xs font-medium leading-relaxed text-[#94A3B8]">
+        Nothing is pre-filled or estimated — this space reflects only what you actually play.
+      </p>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Slide 1 — Listening time roll-up                                   */
 /* ------------------------------------------------------------------ */
@@ -843,7 +870,7 @@ export function SoundStoryModal() {
   const [progress, setProgress] = useState(0);
   const [timerEpoch, setTimerEpoch] = useState(0);
   const [timeframe, setTimeframe] = useState<StoryTimeframe>(storyTimeframe);
-  const [sampleMode, setSampleMode] = useState<boolean | null>(null);
+  const [sampleMode, setSampleMode] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [holding, setHolding] = useState(false);
   const [hoveredControl, setHoveredControl] = useState(false);
@@ -865,13 +892,14 @@ export function SoundStoryModal() {
     () => getStorySnapshot(listeningStats, timeframe, now),
     [listeningStats, timeframe, now],
   );
-  // `catalogVersion` lets the sample reuse freshly fetched real catalog songs.
+  const usingSample = sampleMode;
+  // `catalogVersion` lets an explicit sample preview reuse freshly fetched songs.
   const sampleSnapshot = useMemo(
-    () => buildSampleStory(timeframe, now),
-    [timeframe, now, catalogVersion],
+    () => (usingSample ? buildSampleStory(timeframe, now) : null),
+    [usingSample, timeframe, now, catalogVersion],
   );
-  const usingSample = sampleMode ?? !realSnapshot.hasData;
-  const snapshot = usingSample ? sampleSnapshot : realSnapshot;
+  const snapshot = sampleSnapshot ?? realSnapshot;
+  const showEmptyState = !usingSample && !realSnapshot.hasData;
 
   const topSong = snapshot.topSong;
   const topSongId = topSong?.id ?? '';
@@ -898,7 +926,7 @@ export function SoundStoryModal() {
     setTimerEpoch((value) => value + 1);
   }, []);
 
-  const paused = holding || hoveredControl || focusedControl;
+  const paused = holding || hoveredControl || focusedControl || showEmptyState;
 
   useEffect(() => {
     if (paused) return undefined;
@@ -966,11 +994,13 @@ export function SoundStoryModal() {
         return;
       }
       if (event.key === 'ArrowRight') {
+        if (showEmptyState) return;
         event.preventDefault();
         goNext();
         return;
       }
       if (event.key === 'ArrowLeft') {
+        if (showEmptyState) return;
         event.preventDefault();
         goPrev();
         return;
@@ -1008,7 +1038,7 @@ export function SoundStoryModal() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeSoundStory, goNext, goPrev]);
+  }, [closeSoundStory, goNext, goPrev, showEmptyState]);
 
   /* ---------------- Slide 2 automatic preview snippet ---------------- */
 
@@ -1225,6 +1255,7 @@ export function SoundStoryModal() {
 
   /** Body click zones: left 30% goes back, right 70% moves forward. */
   const handleBodyClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (showEmptyState) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.('button, a, input, [data-story-control]')) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1289,32 +1320,34 @@ export function SoundStoryModal() {
             </button>
           </div>
 
-          <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Story progress">
-            {SLIDE_LABELS.map((label, index) => {
-              const fill = index < currentIndex ? 1 : index === currentIndex ? progress : 0;
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  data-story-control
-                  onClick={() => {
-                    resetProgress();
-                    goToSlide(index);
-                  }}
-                  aria-label={`Slide ${index + 1} of ${SLIDE_COUNT}: ${label}`}
-                  aria-current={index === currentIndex ? 'step' : undefined}
-                  className="group flex h-4 flex-1 items-center rounded-full focus-visible:outline-none"
-                >
-                  <span className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#252A40] transition-colors group-hover:bg-[#343B58]">
-                    <span
-                      className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#3B82F6] to-[#A78BFA]"
-                      style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%` }}
-                    />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {!showEmptyState ? (
+            <div className="mt-3 flex items-center gap-1.5" role="group" aria-label="Story progress">
+              {SLIDE_LABELS.map((label, index) => {
+                const fill = index < currentIndex ? 1 : index === currentIndex ? progress : 0;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    data-story-control
+                    onClick={() => {
+                      resetProgress();
+                      goToSlide(index);
+                    }}
+                    aria-label={`Slide ${index + 1} of ${SLIDE_COUNT}: ${label}`}
+                    aria-current={index === currentIndex ? 'step' : undefined}
+                    className="group flex h-4 flex-1 items-center rounded-full focus-visible:outline-none"
+                  >
+                    <span className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#252A40] transition-colors group-hover:bg-[#343B58]">
+                      <span
+                        className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#3B82F6] to-[#A78BFA]"
+                        style={{ width: `${Math.max(0, Math.min(1, fill)) * 100}%` }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
             <div
@@ -1379,61 +1412,71 @@ export function SoundStoryModal() {
 
         {/* Slide body: tap the left 30% to go back, the right 70% to go forward */}
         <div
-          onClick={handleBodyClick}
+          onClick={showEmptyState ? undefined : handleBodyClick}
           className="no-scrollbar relative z-10 min-h-0 flex-1 select-none overflow-y-auto"
         >
-          <div
-            key={`${timeframe}:${usingSample ? 'sample' : 'real'}:${slide}`}
-            className="animate-fade-in pointer-events-none relative flex min-h-full flex-col justify-center"
-          >
-            {slide === 0 ? (
-              <TimeSlide
-                snapshot={snapshot}
-                usingSample={usingSample}
-                onPreviewSample={handlePreviewSample}
-              />
-            ) : null}
+          {showEmptyState ? (
+            <EmptyStoryState />
+          ) : (
+            <div
+              key={`${timeframe}:${usingSample ? 'sample' : 'real'}:${slide}`}
+              className="animate-fade-in pointer-events-none relative flex min-h-full flex-col justify-center"
+            >
+              {slide === 0 ? (
+                <TimeSlide
+                  snapshot={snapshot}
+                  usingSample={usingSample}
+                  onPreviewSample={handlePreviewSample}
+                />
+              ) : null}
 
-            {slide === 1 ? (
-              <TopSongSlide
-                snapshot={snapshot}
-                usingSample={usingSample}
-                onPreviewSample={handlePreviewSample}
-                muted={muted}
-                snippetStatus={snippetStatus}
-                onRetrySnippet={handleRetrySnippet}
-                onPlaySong={handlePlaySong}
-              />
-            ) : null}
+              {slide === 1 ? (
+                <TopSongSlide
+                  snapshot={snapshot}
+                  usingSample={usingSample}
+                  onPreviewSample={handlePreviewSample}
+                  muted={muted}
+                  snippetStatus={snippetStatus}
+                  onRetrySnippet={handleRetrySnippet}
+                  onPlaySong={handlePlaySong}
+                />
+              ) : null}
 
-            {slide === 2 ? (
-              <ChartsSlide
-                snapshot={snapshot}
-                usingSample={usingSample}
-                onPreviewSample={handlePreviewSample}
-                onPlaySong={handlePlaySong}
-                onPlayArtist={handlePlayArtist}
-              />
-            ) : null}
+              {slide === 2 ? (
+                <ChartsSlide
+                  snapshot={snapshot}
+                  usingSample={usingSample}
+                  onPreviewSample={handlePreviewSample}
+                  onPlaySong={handlePlaySong}
+                  onPlayArtist={handlePlayArtist}
+                />
+              ) : null}
 
-            {slide === 3 ? <VibeSlide snapshot={snapshot} usingSample={usingSample} /> : null}
+              {slide === 3 ? <VibeSlide snapshot={snapshot} usingSample={usingSample} /> : null}
 
-            {slide === 4 ? (
-              <KeepsakeSlide
-                snapshot={snapshot}
-                usingSample={usingSample}
-                onPreviewSample={handlePreviewSample}
-                saved={isSaved}
-                onSave={handleSaveMix}
-              />
-            ) : null}
-          </div>
+              {slide === 4 ? (
+                <KeepsakeSlide
+                  snapshot={snapshot}
+                  usingSample={usingSample}
+                  onPreviewSample={handlePreviewSample}
+                  saved={isSaved}
+                  onSave={handleSaveMix}
+                />
+              ) : null}
+            </div>
+          )}
         </div>
 
         {/* Footer hint */}
         <footer className="relative z-20 shrink-0 px-5 pb-4 pt-2 text-center text-[10px] font-semibold tracking-wide text-[#64748B]">
-          <span className="hidden sm:inline">Tap the sides or use ← → to flip · Hold anywhere to pause</span>
-          <span className="sm:hidden">Tap sides to flip · Hold to pause</span>
+          {showEmptyState ? (
+            <span>Play a few songs to unlock your story · Preview Sample is optional</span>
+          ) : (
+            <>
+              <span className="hidden sm:inline">Tap the sides or use ← → to flip · Hold anywhere to pause</span>
+              <span className="sm:hidden">Tap sides to flip · Hold to pause</span>
+            </>
+          )}
         </footer>
       </div>
     </div>

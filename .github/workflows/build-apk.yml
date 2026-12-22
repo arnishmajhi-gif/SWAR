@@ -51,6 +51,26 @@ jobs:
           npx cap add android || true
           npx cap sync android
 
+      - name: Stamp Android versionCode and versionName
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const gradlePath = 'android/app/build.gradle';
+          // Bumped from Capacitor's generated default (versionCode 1 / 1.0)
+          // so existing sideloaded APKs accept this build as an in-place update.
+          const versionCode = 2;
+          const { version: versionName } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          let gradle = fs.readFileSync(gradlePath, 'utf8');
+          if (!/versionCode\s+\d+/.test(gradle) || !/versionName\s+"[^"]*"/.test(gradle)) {
+            throw new Error('Could not find versionCode/versionName in ' + gradlePath);
+          }
+          gradle = gradle
+            .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
+            .replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+          fs.writeFileSync(gradlePath, gradle);
+          console.log(`${gradlePath}: versionCode ${versionCode}, versionName ${versionName}`);
+          NODE
+
       - name: Configure Firebase Auth and release signing
         run: |
           node - <<'NODE'

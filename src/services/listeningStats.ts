@@ -5,9 +5,9 @@
  *   that the store calls from playback events.
  * - Local persistence (`midnight-villain-listening-stats-v1`) and cloud-safe
  *   normalisation / merging for the Firestore library document.
- * - Snapshot builders for the Weekly / Monthly / Yearly story deck, including a
- *   rich deterministic sample story so the modal is lively before any listening
- *   has happened.
+ * - Snapshot builders for the Weekly / Monthly / Yearly story deck. Real stats
+ *   stay empty until the listener plays something; a deterministic sample is
+ *   available only as an explicit preview, never as seeded user history.
  */
 import {
   TRACKS,

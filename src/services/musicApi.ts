@@ -147,7 +147,7 @@ async function mapLimit<T, R>(items: T[], limit: number, worker: (item: T, index
 
 /* ----------------------------- cache layer ----------------------------- */
 
-const CACHE_PREFIX = 'mv-api-v2:';
+const CACHE_PREFIX = 'mv-api-v3:';
 const CACHE_LIMIT = 420_000;
 const memCache = new Map<string, { exp: number; val: unknown }>();
 const inflight = new Map<string, Promise<unknown>>();
@@ -291,8 +291,10 @@ function normalizeImage(image: unknown): string | undefined {
 /* ----------------------------- JioSaavn mirror layer ----------------------------- */
 
 const SAAVN_MIRRORS = [
-  'https://jiosaavn-api-privatecvc2.vercel.app',
+  // Working mirror first so normal requests succeed without failover latency.
   'https://saavn.sumit.co/api',
+  // Kept only as a last-resort fallback; this deployment currently returns 402.
+  'https://jiosaavn-api-privatecvc2.vercel.app',
 ];
 
 /** GETs one JioSaavn API path from a specific mirror and unwraps `data`. */
@@ -848,6 +850,12 @@ interface CachedPlaylist {
   tracks: Track[];
 }
 
+/** JioSaavn detail caps: playlists/artists accept up to 50; albums up to 100. */
+const SAAVN_PLAYLIST_TRACK_LIMIT = 50;
+const SAAVN_ALBUM_TRACK_LIMIT = 100;
+const SAAVN_ARTIST_TRACK_LIMIT = 50;
+const SAAVN_ARTIST_MAX_PAGES = 12;
+
 function validPlaylistTracks(playlist: Playlist): Track[] {
   return (playlist.trackIds ?? [])
     .map((trackId) => tracksById[trackId])
@@ -860,7 +868,11 @@ function validPlaylistTracks(playlist: Playlist): Track[] {
  */
 async function fetchSaavnPlaylist(id: string): Promise<CachedPlaylist> {
   let lastError: unknown = new Error('Playlist not found');
-  const paths = [`/playlists?id=${encodeURIComponent(id)}`, `/playlists/${encodeURIComponent(id)}`];
+  const paths = [
+    `/playlists?id=${encodeURIComponent(id)}&limit=${SAAVN_PLAYLIST_TRACK_LIMIT}`,
+    `/playlists?id=${encodeURIComponent(id)}`,
+    `/playlists/${encodeURIComponent(id)}`,
+  ];
   for (const base of SAAVN_MIRRORS) {
     for (const path of paths) {
       try {
@@ -956,7 +968,11 @@ async function loadSaavnPlaylist(id: string): Promise<Playlist> {
  */
 async function fetchSaavnAlbum(id: string): Promise<{ album: Album; tracks: Track[] }> {
   let lastError: unknown = new Error('Album not found');
-  const paths = [`/albums?id=${encodeURIComponent(id)}`, `/albums/${encodeURIComponent(id)}`];
+  const paths = [
+    `/albums?id=${encodeURIComponent(id)}&limit=${SAAVN_ALBUM_TRACK_LIMIT}`,
+    `/albums?id=${encodeURIComponent(id)}`,
+    `/albums/${encodeURIComponent(id)}`,
+  ];
   for (const base of SAAVN_MIRRORS) {
     for (const path of paths) {
       try {
@@ -1095,13 +1111,45 @@ async function findSaavnArtist(name: string, limit = 3): Promise<Artist | undefi
   return broad.find((a) => isSoloArtistName(a.name)) ?? list[0];
 }
 
-/** Tries every mirror until one returns at least one item for an artist list endpoint. */
-async function fetchSaavnArtistList(id: string, kind: 'songs' | 'albums'): Promise<any[]> {
+/**
+ * Tries every mirror until one returns at least one item for an artist list
+ * endpoint. Artist songs are paginated by the API (10 per page), so gather
+ * pages until the requested track limit is reached.
+ */
+async function fetchSaavnArtistList(
+  id: string,
+  kind: 'songs' | 'albums',
+  limit = 0,
+): Promise<any[]> {
   for (const base of SAAVN_MIRRORS) {
     try {
+      if (kind === 'songs' && limit > 0) {
+        const collected: any[] = [];
+        const seen = new Set<string>();
+        for (let page = 0; page < SAAVN_ARTIST_MAX_PAGES && collected.length < limit; page += 1) {
+          const data = await saavnGetFrom(
+            base,
+            `/artists/${encodeURIComponent(id)}/songs?page=${page}`,
+          );
+          const pageItems = saavnResults(data);
+          let added = 0;
+          for (const raw of pageItems) {
+            const key = String(raw?.id ?? raw?.url ?? raw?.perma_url ?? '');
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            collected.push(raw);
+            added += 1;
+            if (collected.length >= limit) break;
+          }
+          if (pageItems.length === 0 || added === 0) break;
+        }
+        if (collected.length > 0) return collected;
+        continue;
+      }
+
       const data = await saavnGetFrom(base, `/artists/${encodeURIComponent(id)}/${kind}`);
       const list = saavnResults(data);
-      if (list.length > 0) return list;
+      if (list.length > 0) return limit > 0 ? list.slice(0, limit) : list;
     } catch {
       /* try the next mirror */
     }
@@ -1109,12 +1157,12 @@ async function fetchSaavnArtistList(id: string, kind: 'songs' | 'albums'): Promi
   return [];
 }
 
-const SAAVN_FALLBACK_SONG_LIMIT = 40;
+const SAAVN_FALLBACK_SONG_LIMIT = 50;
 
 async function loadSaavnArtist(id: string): Promise<ArtistPageData> {
   const [infoData, songsList, albumsList] = await Promise.all([
     saavnGet(`/artists?id=${encodeURIComponent(id)}`).catch(() => null),
-    fetchSaavnArtistList(id, 'songs'),
+    fetchSaavnArtistList(id, 'songs', SAAVN_ARTIST_TRACK_LIMIT),
     fetchSaavnArtistList(id, 'albums'),
   ]);
 
@@ -1189,7 +1237,7 @@ async function loadSaavnArtist(id: string): Promise<ArtistPageData> {
 
   tracks = uniqTracks(tracks)
     .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
-    .slice(0, 30);
+    .slice(0, SAAVN_ARTIST_TRACK_LIMIT);
   const uniqueAlbums = albums
     .filter((album, index, list) => Boolean(album?.id) && list.findIndex((a) => a.id === album.id) === index)
     .slice(0, 16);
@@ -1300,12 +1348,10 @@ export async function getPlaylistDetails(id: string): Promise<Playlist> {
 /* ----------------------------- YouTube (Invidious + Piped) ----------------------------- */
 
 const INVIDIOUS_INSTANCES = ['https://yt.chocolatemoo53.com'];
-const PIPED_INSTANCES = [
-  'https://pipedapi.private.coffee',
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.tokhmi.xyz',
-  'https://pipedapi.ggtyler.dev',
-];
+// The bare chocolatemoo53.com host serves the website, not the Invidious API.
+// The four Piped mirrors were removed because they failed with DNS, 403 and
+// HTML/non-JSON responses, adding seconds of latency before every request.
+const PIPED_INSTANCES: string[] = [];
 const YOUTUBE_ALBUM_ID = 'yt-album-youtube';
 const YOUTUBE_ARTIST_ID = 'yt-artist-youtube';
 
